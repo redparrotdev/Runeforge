@@ -3,8 +3,14 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Runeforge.Editor.ImGuiIntegration;
+using Runeforge.Editor.Rendering;
+using Runeforge.Editor.Rendering.Renderers;
+using Runeforge.Engine.Core;
+using Runeforge.Engine.Core.Components;
+using Runeforge.Engine.Helpers;
+using Runeforge.Engine.Rendering;
+using Runeforge.Engine.Rendering.Renderers;
 using System;
-using System.IO;
 
 namespace Runeforge.Editor;
 
@@ -12,10 +18,18 @@ public class RuneforgeEditor : Game
 {
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
+    private RenderingPipeline _renderingPipeline;
 
     private ImGuiRenderer _imGui;
-    private RenderTarget2D? _sceneRenderTarget;
+    private RenderTarget2D _sceneRenderTarget;
     private IntPtr _sceneTextureId;
+    private bool _scenePreviewHovered;
+
+    private SceneCamera2D _sceneCamera;
+    private readonly float _cameraMoveSpeed = 500f;
+    private Scene _currentScene;
+
+    private Entity _selectedEntity;
 
     public RuneforgeEditor()
     {
@@ -29,16 +43,29 @@ public class RuneforgeEditor : Game
         IsMouseVisible = true;
 
         Window.Title = "Runeforge Editor";
+        Window.AllowUserResizing = true;
     }
 
     protected override void Initialize()
     {
+        var spriteRenderer = new SpriteRenderer(GraphicsDevice);
+        var entityNameRenderer = new EntityNameRenderer(GraphicsDevice, Content);
+        _renderingPipeline = new RenderingPipeline(spriteRenderer, entityNameRenderer);
+
         _imGui = new ImGuiRenderer(this);
         _imGui.RebuildFontAtlas();
 
         var io = ImGui.GetIO();
         io.ConfigFlags |= ImGuiConfigFlags.DockingEnable;
         io.ConfigFlags |= ImGuiConfigFlags.NavEnableKeyboard;
+        io.FontGlobalScale = 1.25f;
+
+        _sceneCamera = new SceneCamera2D();
+        _currentScene = new Scene("Sample scene");
+        var sampleCircle = TextureShapesHelper.Circle(GraphicsDevice, 24, Color.Red);
+        var sampleSprite = new Sprite(sampleCircle);
+        _currentScene.CreateEntity("Sample")
+            .AddComponent(sampleSprite);
 
         base.Initialize();
     }
@@ -52,12 +79,39 @@ public class RuneforgeEditor : Game
 
     protected override void Update(GameTime gameTime)
     {
-        if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || Keyboard.GetState().IsKeyDown(Keys.Escape))
+        var kbState = Keyboard.GetState();
+
+        if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || kbState.IsKeyDown(Keys.Escape))
             Exit();
 
-        // TODO: Add your update logic here
+        if (_scenePreviewHovered)
+        {
+            HandleScenePreviewInput(gameTime);
+        }
 
         base.Update(gameTime);
+    }
+
+    private void HandleScenePreviewInput(GameTime gameTime)
+    {
+        var kbState = Keyboard.GetState();
+
+        if (kbState.IsKeyDown(Keys.Home))
+        {
+            _sceneCamera.Reset();
+        }
+
+        var direction = Vector2.Zero;
+        if (kbState.IsKeyDown(Keys.W)) direction.Y -= 1f;
+        if (kbState.IsKeyDown(Keys.S)) direction.Y += 1f;
+        if (kbState.IsKeyDown(Keys.A)) direction.X -= 1f;
+        if (kbState.IsKeyDown(Keys.D)) direction.X += 1f;
+
+        if (direction != Vector2.Zero)
+        {
+            direction.Normalize();
+            _sceneCamera.Position += direction * _cameraMoveSpeed * (float)gameTime.ElapsedGameTime.TotalSeconds;
+        }
     }
 
     protected override void Draw(GameTime gameTime)
@@ -69,14 +123,22 @@ public class RuneforgeEditor : Game
         ImGui.DockSpaceOverViewport();
         DrawHierarchy();
         DrawInspector();
-        DrawScene(null);
+        DrawScene((width, height) =>
+        {
+            if (_currentScene is null) return;
+
+            var viewMatrix = _sceneCamera.GetViewMatrix(width, height);
+
+            var renderContext = new RenderContext(GraphicsDevice, _currentScene, gameTime, viewMatrix);
+            _renderingPipeline.Draw(in renderContext);
+        });
 
         _imGui.AfterLayout();
 
         base.Draw(gameTime);
     }
 
-    private void DrawScene(Action renderAction)
+    private void DrawScene(Action<int, int> renderAction)
     {
         ImGui.Begin("Scene");
 
@@ -88,7 +150,7 @@ public class RuneforgeEditor : Game
 
         GraphicsDevice.SetRenderTarget(_sceneRenderTarget);
         GraphicsDevice.Clear(new Color(37, 40, 48));
-        renderAction?.Invoke();
+        renderAction?.Invoke(width, height);
         GraphicsDevice.SetRenderTarget(null);
 
         ImGui.Image(
@@ -98,6 +160,8 @@ public class RuneforgeEditor : Game
             , System.Numerics.Vector2.One
             , System.Numerics.Vector4.One
             , System.Numerics.Vector4.Zero);
+
+        _scenePreviewHovered = ImGui.IsItemHovered();
 
         ImGui.End();
 
@@ -120,13 +184,55 @@ public class RuneforgeEditor : Game
         }
     }
 
-    private static void DrawHierarchy()
+    private void DrawHierarchy()
     {
         ImGui.Begin("Hierarchy");
         ImGui.TextDisabled("Scene");
         ImGui.Separator();
 
-        ImGui.TextDisabled("No entities yet.");
+        // TODO: Refactor all this mess
+        var scene = _currentScene;
+        if (scene is null)
+        {
+            ImGui.End();
+            return;
+        }
+        if (ImGui.Button("New Entity"))
+        {
+            var newEntity = scene.CreateEntity();
+            _selectedEntity = newEntity;
+        }
+
+        if (_selectedEntity is not null)
+        {
+            ImGui.SameLine();
+            if (ImGui.Button("Delete selected"))
+            {
+                _currentScene.RemoveEntity(_selectedEntity);
+                _selectedEntity = null;
+            }
+        }
+
+        ImGui.Separator();
+
+        if (scene.Entities.Count == 0)
+        {
+            ImGui.TextDisabled("No entities yet.");
+        }
+        else
+        {
+            foreach (var entity in scene.Entities)
+            {
+                ImGui.PushID(entity.Id.ToString("N"));
+                var isSelected = _selectedEntity?.Id == entity.Id;
+
+                if (ImGui.Selectable(entity.Name, isSelected))
+                {
+                    _selectedEntity = entity;
+                }
+                ImGui.PopID();
+            }
+        }
 
         ImGui.End();
     }
