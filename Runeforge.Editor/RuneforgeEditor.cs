@@ -3,6 +3,7 @@ using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Runeforge.Editor.ImGuiIntegration;
+using Runeforge.Editor.Projects;
 using Runeforge.Editor.Rendering;
 using Runeforge.Editor.Rendering.Renderers;
 using Runeforge.Engine.Core;
@@ -11,14 +12,19 @@ using Runeforge.Engine.Helpers;
 using Runeforge.Engine.Rendering;
 using Runeforge.Engine.Rendering.Renderers;
 using System;
+using System.IO;
 
 namespace Runeforge.Editor;
 
 public class RuneforgeEditor : Game
 {
+    private static readonly string NewProjectsFolder = Path.Combine(AppContext.BaseDirectory, "Projects");
+
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
     private RenderingPipeline _renderingPipeline;
+
+    private GameProject _project;
 
     private ImGuiRenderer _imGui;
     private RenderTarget2D _sceneRenderTarget;
@@ -30,6 +36,10 @@ public class RuneforgeEditor : Game
     private Scene _currentScene;
 
     private Entity _selectedEntity;
+
+    private bool _showNewProjectPopup = false;
+    private const string _newProjectPopupId = "###NewProject";
+    private string _newProjectNameRef = string.Empty;
 
     public RuneforgeEditor()
     {
@@ -121,6 +131,8 @@ public class RuneforgeEditor : Game
         _imGui.BeforeLayout(gameTime);
 
         ImGui.DockSpaceOverViewport();
+        DrawMenu();
+        DrawNewProjectPopup();
         DrawHierarchy();
         DrawInspector();
         DrawScene((width, height) =>
@@ -136,6 +148,49 @@ public class RuneforgeEditor : Game
         _imGui.AfterLayout();
 
         base.Draw(gameTime);
+    }
+
+    private void DrawMenu()
+    {
+        if (!ImGui.BeginMainMenuBar()) return;
+        if (ImGui.BeginMenu("File"))
+        {
+            if (ImGui.MenuItem("New Project"))
+            {
+                _showNewProjectPopup = true;
+            }
+            ImGui.MenuItem("Open Project");
+
+            ImGui.EndMenu();
+        }
+
+        ImGui.EndMainMenuBar();
+    }
+
+    private void DrawNewProjectPopup()
+    {
+        if (_showNewProjectPopup)
+        {
+            ImGui.OpenPopup(_newProjectPopupId);
+            _showNewProjectPopup = false;
+        }
+
+        bool opened = true;
+        if (ImGui.BeginPopupModal(_newProjectPopupId, ref opened, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            ImGui.InputText("Project name", ref _newProjectNameRef, 64);
+
+            if (ImGui.Button("Create"))
+            {
+                var projectFolderPath = Path.Combine(NewProjectsFolder, _newProjectNameRef);
+                _project = GameProject.Create(_newProjectNameRef, projectFolderPath);
+                Window.Title = _project.Name;
+                _newProjectNameRef = string.Empty;
+                ImGui.CloseCurrentPopup();
+            }
+
+            ImGui.EndPopup();
+        }
     }
 
     private void DrawScene(Action<int, int> renderAction)

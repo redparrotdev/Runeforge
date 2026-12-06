@@ -15,7 +15,7 @@
     <None Remove="Icon.ico" />
     <None Remove="Icon.bmp" />
   </ItemGroup>
-	<Import Project="..\Runeforge.Content\BuildContent.targets"/>
+	<Import Project="..\Runeforge.Content\BuildContent.targets" />
   <ItemGroup>
     <EmbeddedResource Include="Icon.ico">
       <LogicalName>Icon.ico</LogicalName>
