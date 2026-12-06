@@ -35,6 +35,7 @@ public sealed class SpriteRenderer : IRenderer
             if (!entity.IsActive) continue;
             if (!entity.TryGetComponent<Sprite>(out var sprite)) continue;
             if (!sprite.IsVisible) continue;
+            if (!sprite.TextureRef.IsValid()) continue;
 
             DrawSprite(sprite, entity.Transform);
         }

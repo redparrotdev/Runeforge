@@ -8,20 +8,12 @@ namespace Runeforge.Editor.Projects;
 
 internal sealed class GameProject
 {
-    private static readonly JsonSerializerOptions _serializerOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
-
-    public int Version { get; private set; } = 1;
-    public string Name { get; private set; } = string.Empty;
+    public int Version { get; set; } = 1;
+    public string Name { get; set; } = string.Empty;
     [JsonIgnore] public string ProjectFolder { get; private set; } = string.Empty;
 
     [JsonIgnore] public string ContentProjectName => $"{Name}.Content";
     [JsonIgnore] public string ScriptsProjectName => $"{Name}.Scripts";
-
-    private GameProject() {}
 
     public static GameProject Create(string name, string projectFolder)
     {
@@ -33,6 +25,11 @@ internal sealed class GameProject
         {
             throw new InvalidOperationException($"A project with the name '{name}' already exists in the specified folder.");
         }
+        if (!Directory.Exists(projectFolder))
+        {
+            Directory.CreateDirectory(projectFolder);
+        }
+
 
         var project = new GameProject
         {
@@ -40,7 +37,7 @@ internal sealed class GameProject
             ProjectFolder = projectFolder
         };
 
-        var json = JsonSerializer.Serialize(project, _serializerOptions);
+        var json = JsonSerializer.Serialize(project, RuneforgeEditor.SerializerOptions);
         File.WriteAllText(pathToProjectFile, json);
 
         CreateNewProjectSolution(project);
@@ -56,7 +53,7 @@ internal sealed class GameProject
             throw new FileNotFoundException($"The project file '{projectFilePath}' does not exist.");
         }
         var json = File.ReadAllText(projectFilePath);
-        var project = JsonSerializer.Deserialize<GameProject>(json, _serializerOptions)
+        var project = JsonSerializer.Deserialize<GameProject>(json, RuneforgeEditor.SerializerOptions)
             ?? throw new InvalidOperationException("Failed to deserialize the project file.");
         project.ProjectFolder = Path.GetDirectoryName(projectFilePath) ?? throw new InvalidOperationException("Failed to determine the project folder.");
         return project;

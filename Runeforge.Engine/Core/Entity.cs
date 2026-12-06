@@ -9,10 +9,10 @@ public class Entity
 {
     private readonly Dictionary<Type, IComponent> _components = new();
 
-    public Guid Id { get; } = Guid.CreateVersion7();
+    public Guid Id { get; set; } = Guid.CreateVersion7();
     public string Name { get; set; }
     public bool IsActive { get; set; } = true;
-    public Transform2D Transform { get; }
+    public Transform2D Transform { get; set; }
     public ICollection<IComponent> Components => _components.Values;
 
     public Entity(string name)
