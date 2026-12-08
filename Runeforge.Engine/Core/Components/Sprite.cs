@@ -6,8 +6,7 @@ namespace Runeforge.Engine.Core.Components;
 
 public class Sprite : IComponent
 {
-    public AssetRef<Texture2D>TextureRef { get; set; }
-    [JsonIgnore] public Texture2D Texture => TextureRef.Value;
+    public AssetRef<Texture2D> Texture { get; set; }
     public Rectangle SourceRectangle { get; set; }
     [JsonIgnore] public int Width => SourceRectangle.Width;
     [JsonIgnore] public int Height => SourceRectangle.Height;
@@ -23,19 +22,8 @@ public class Sprite : IComponent
 
     public Sprite(AssetRef<Texture2D> texture, Rectangle sourceRectangle, Vector2 origin)
     {
-        TextureRef = texture;
+        Texture = texture;
         SourceRectangle = sourceRectangle;
         Origin = origin;
     }
-
-    public Sprite(AssetRef<Texture2D> texture) : this(texture, texture.Value.Bounds, texture.Value.Bounds.Size.ToVector2() / 2f)
-    { }
-
-    public Sprite(AssetRef<Texture2D> texture, Vector2 origin) : this(texture, texture.Value.Bounds, origin)
-    { }
-
-    public Sprite(AssetRef<Texture2D> texture, Rectangle sourceRectangle) : this(texture, sourceRectangle, sourceRectangle.Size.ToVector2() / 2f)
-    { }
-
-    public static implicit operator Texture2D(Sprite sprite) => sprite.Texture;
 }

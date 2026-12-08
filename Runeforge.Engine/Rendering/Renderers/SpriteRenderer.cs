@@ -1,5 +1,4 @@
-﻿using Microsoft.Xna.Framework;
-using Microsoft.Xna.Framework.Content;
+﻿using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Runeforge.Engine.Core.Components;
 
@@ -35,11 +34,7 @@ public sealed class SpriteRenderer : IRenderer
             if (!entity.IsActive) continue;
             if (!entity.TryGetComponent<Sprite>(out var sprite)) continue;
             if (!sprite.IsVisible) continue;
-            if (!string.IsNullOrWhiteSpace(sprite.TextureRef.Path))
-            {
-                sprite.TextureRef.Resolve(_contentManager);
-            }
-            if (!sprite.TextureRef.IsValid()) continue;
+            if (sprite.Texture.Resolve(_contentManager) is null) continue;
 
             DrawSprite(sprite, entity.Transform);
         }
@@ -50,7 +45,7 @@ public sealed class SpriteRenderer : IRenderer
     private void DrawSprite(Sprite sprite, Transform2D transform)
     {
         _spriteBatch.Draw(
-            sprite
+            sprite.Texture.Resolve(_contentManager)
             , transform.Position
             , sprite.SourceRectangle
             , sprite.Color

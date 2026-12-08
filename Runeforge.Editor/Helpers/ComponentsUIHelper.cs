@@ -31,7 +31,7 @@ internal static class ComponentsUIHelper
             sprite.IsVisible = isVisibleRef;
         }
 
-        ImGui.Text($"Texture: {sprite.TextureRef.Path ?? "N/A"}");
+        ImGui.Text($"Texture: {sprite.Texture.Path ?? "N/A"}");
         if (ImGui.BeginDragDropTarget())
         {
             unsafe
@@ -40,7 +40,7 @@ internal static class ComponentsUIHelper
                 if (payload.NativePtr != null && DragAndDropPayload.Payload is { } spriteNode)
                 {
                     var assetPath = Path.ChangeExtension(spriteNode.FullPath, null);
-                    sprite.TextureRef = assetPath;
+                    sprite.Texture = assetPath;
                     DragAndDropPayload.Payload = null;
                 }
                 ImGui.EndDragDropTarget();
