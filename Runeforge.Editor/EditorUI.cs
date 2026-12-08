@@ -1,5 +1,6 @@
 ﻿using ImGuiNET;
 using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Runeforge.Editor.Helpers;
@@ -7,12 +8,17 @@ using Runeforge.Editor.ImGuiIntegration;
 using Runeforge.Editor.Projects;
 using Runeforge.Editor.Rendering;
 using Runeforge.Editor.Rendering.Renderers;
+using Runeforge.Editor.UIComponents;
 using Runeforge.Engine.Core;
 using Runeforge.Engine.Core.Components;
+using Runeforge.Engine.Helpers;
 using Runeforge.Engine.Rendering;
 using Runeforge.Engine.Rendering.Renderers;
+using Runeforge.Engine.Services;
 using System;
+using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 
 namespace Runeforge.Editor;
 
@@ -21,8 +27,15 @@ internal sealed class EditorUI
     private static readonly string NewProjectsFolder = Path.Combine(AppContext.BaseDirectory, "Projects");
 
     private readonly RuneforgeEditor _editor;
+    private ContentManager _projectContentManager;
+
+    private readonly List<UIComponentBase> _uiComponents = [];
+    private BlockingTaskUIComponent _blockingTaskUI;
+    private AssetsUIComponent _assetsUIComponent;
 
     private RenderingPipeline _renderingPipeline;
+    private ComponentsDatabase _componentsDatabase;
+    private SceneLoader _sceneLoader;
 
     private Scene _currentScene;
     private Entity _selectedEntity;
@@ -31,14 +44,20 @@ internal sealed class EditorUI
     private IntPtr _sceneTextureId;
     private bool _scenePreviewHovered;
 
+    private List<string> _projectScenesCollection = [];
+    private List<string> _availableComponents = [];
+
     private SceneCamera2D _sceneCamera;
     private readonly float _cameraMoveSpeed = 500f;
 
     private bool _showNewProjectPopup = false;
     private bool _showOpenProjectPopup = false;
+    private bool _showCreateNewScenePopup = false;
     private const string _newProjectPopupId = "###NewProject";
     private const string _openProjectPopupId = "###OpenProject";
+    private const string _createNewScenePopupId = "###CreateNewScene";
     private string _projectNameRef = string.Empty;
+    private string _sceneNameRef = string.Empty;
 
     public EditorUI(RuneforgeEditor editor)
     {
@@ -47,9 +66,19 @@ internal sealed class EditorUI
 
     public void Initialize()
     {
-        var spriteRenderer = new SpriteRenderer(_editor.GraphicsDevice);
-        var entityNameRenderer = new EntityNameRenderer(_editor.GraphicsDevice, _editor.Content);
+        _projectContentManager = new ContentManager(_editor.Services);
+        var spriteRenderer = new SpriteRenderer(_editor.GraphicsDevice, _projectContentManager);
+        var entityNameRenderer = new EntityDebugRenderer(_editor.GraphicsDevice, _editor.Content);
         _renderingPipeline = new RenderingPipeline(spriteRenderer, entityNameRenderer);
+
+        _blockingTaskUI = new BlockingTaskUIComponent();
+        _uiComponents.Add(_blockingTaskUI);
+        _assetsUIComponent = new AssetsUIComponent();
+        _uiComponents.Add(_assetsUIComponent);
+
+        _componentsDatabase = new ComponentsDatabase();
+        ReloadAvailableComponents();
+        _sceneLoader = new SceneLoader(_componentsDatabase);
 
         _imGui = new ImGuiRenderer(_editor);
         _imGui.RebuildFontAtlas();
@@ -67,6 +96,11 @@ internal sealed class EditorUI
         if (_scenePreviewHovered)
         {
             HandleScenePreviewInput(gameTime);
+        }
+
+        foreach (var component in _uiComponents)
+        {
+            component.Update(gameTime);
         }
     }
 
@@ -90,6 +124,19 @@ internal sealed class EditorUI
             direction.Normalize();
             _sceneCamera.Position += direction * _cameraMoveSpeed * (float)gameTime.ElapsedGameTime.TotalSeconds;
         }
+
+        if (kbState.IsKeyDown(Keys.Q))
+        {
+            _sceneCamera.ZoomOut();
+        }
+        if (kbState.IsKeyDown(Keys.E))
+        {
+            _sceneCamera.ZoomIn();
+        }
+        if (kbState.IsKeyDown(Keys.F) && _selectedEntity is { } entity)
+        {
+            _sceneCamera.SetTo(entity.Transform.Position);
+        }
     }
 
     public void Draw(GameTime gameTime)
@@ -100,6 +147,7 @@ internal sealed class EditorUI
         DrawMenu();
         DrawNewProjectPopup();
         DrawOpenProjectPopup();
+        DrawNewScenePopup();
         DrawHierarchy();
         DrawInspector();
         DrawScene((width, height) =>
@@ -111,6 +159,11 @@ internal sealed class EditorUI
             var renderContext = new RenderContext(_editor.GraphicsDevice, _currentScene, gameTime, viewMatrix);
             _renderingPipeline.Draw(in renderContext);
         });
+
+        foreach (var component in _uiComponents)
+        {
+            component.Draw(gameTime);
+        }
 
         _imGui.AfterLayout();
     }
@@ -129,8 +182,46 @@ internal sealed class EditorUI
             {
                 _showOpenProjectPopup = true;
             }
+            if (ImGui.MenuItem("Save") && _currentScene is { } scene)
+            {
+                var sceneFilePath = Path.Combine(_editor.Project.ScenesFolder, $"{scene.Name}.scene");
+                SceneSerializer.SerializeScene(scene, sceneFilePath);
+            }
 
             ImGui.EndMenu();
+        }
+
+        if (_editor.Project is not null && ImGui.BeginMenu("Scenes"))
+        {
+            if (ImGui.MenuItem("New scene"))
+            {
+                _showCreateNewScenePopup = true;
+            }
+
+            if (_projectScenesCollection.Count > 0)
+            {
+                for (int i = 0; i < _projectScenesCollection.Count; i++)
+                {
+                    var sceneName = _projectScenesCollection[i];
+                    if (ImGui.MenuItem(sceneName))
+                    {
+                        var sceneFilePath = Path.Combine(_editor.Project.ScenesFolder, $"{sceneName}.scene");
+                        _selectedEntity = null;
+                        _currentScene = _sceneLoader.LoadScene(sceneFilePath);
+                    }
+                }
+            }
+
+            ImGui.EndMenu();
+        }
+
+        if (_editor.Project is not null && ImGui.MenuItem("Build project"))
+        {
+            _blockingTaskUI.StartTask("Building project...", () =>
+            {
+                GameProject.Build(_editor.Project);
+                _assetsUIComponent.Refresh(_editor.Project);
+            });
         }
 
         ImGui.EndMainMenuBar();
@@ -153,7 +244,7 @@ internal sealed class EditorUI
             {
                 var projectFolderPath = Path.Combine(NewProjectsFolder, _projectNameRef);
                 _editor.Project = GameProject.Create(_projectNameRef, projectFolderPath);
-                _editor.Window.Title = _editor.Project.Name;
+                OnProjectChanged(_editor.Project);
                 _projectNameRef = string.Empty;
                 ImGui.CloseCurrentPopup();
             }
@@ -179,8 +270,34 @@ internal sealed class EditorUI
             {
                 var path = Path.Combine(NewProjectsFolder, _projectNameRef, $"{_projectNameRef}.runeforge");
                 _editor.Project = GameProject.Open(path);
-                _editor.Window.Title = _editor.Project.Name;
+                OnProjectChanged(_editor.Project);
                 _projectNameRef = string.Empty;
+                ImGui.CloseCurrentPopup();
+            }
+            ImGui.EndPopup();
+        }
+    }
+
+    private void DrawNewScenePopup()
+    {
+        if (_showCreateNewScenePopup)
+        {
+            ImGui.OpenPopup(_createNewScenePopupId);
+            _showCreateNewScenePopup = false;
+        }
+
+        bool opened = true;
+        if (ImGui.BeginPopupModal(_createNewScenePopupId, ref opened, ImGuiWindowFlags.AlwaysAutoResize))
+        {
+            ImGui.InputText("Scene name", ref _sceneNameRef, 64);
+            if (ImGui.Button("Create"))
+            {
+                var scene = new Scene(_sceneNameRef);
+                var sceneFilePath = Path.Combine(_editor.Project.ScenesFolder, $"{_sceneNameRef}.scene");
+                SceneSerializer.SerializeScene(scene, sceneFilePath);
+                _projectScenesCollection.Add(_sceneNameRef);
+                _currentScene = scene;
+                _sceneNameRef = string.Empty;
                 ImGui.CloseCurrentPopup();
             }
             ImGui.EndPopup();
@@ -298,7 +415,29 @@ internal sealed class EditorUI
         }
         else
         {
+            if (ImGui.BeginMenu("Add component..."))
+            {
+                foreach (var component in _availableComponents)
+                {
+                    if (ImGui.MenuItem(component))
+                    {
+                        var componentType = _componentsDatabase.GetComponentTypeByName(component);
+                        var componentInstance = Activator.CreateInstance(componentType) as IComponent;
+                        _selectedEntity.AddComponent(componentInstance);
+                    }
+                }
+
+                ImGui.EndMenu();
+            }
+            ImGui.Separator();
+
             ImGui.PushID(_selectedEntity.Id.ToString("N"));
+
+            var isActiveRef = _selectedEntity.IsActive;
+            if (ImGui.Checkbox("Is Active", ref isActiveRef))
+            {
+                _selectedEntity.IsActive = isActiveRef;
+            }
 
             DrawComponentUI(nameof(Transform2D), () =>
             {
@@ -319,7 +458,8 @@ internal sealed class EditorUI
                 {
                     _selectedEntity.Transform.Scale = new Vector2(scaleRef.X, scaleRef.Y);
                 }
-            });
+            }
+            , ImGuiTreeNodeFlags.DefaultOpen);
 
             foreach (var component in _selectedEntity.Components)
             {
@@ -333,9 +473,24 @@ internal sealed class EditorUI
         ImGui.End();
     }
 
-    private static void DrawComponentUI(string name, Action drawAction)
+    private void OnProjectChanged(GameProject project)
     {
-        if (ImGui.CollapsingHeader(name))
+        _editor.Window.Title = project.Name;
+        _currentScene = null;
+        _projectScenesCollection = [.. project.GetAllProjectScenes()];
+        _projectContentManager.RootDirectory = Path.Combine(project.BuildFolder, "Content");
+        _assetsUIComponent.Refresh(project);
+    }
+
+    private void ReloadAvailableComponents()
+    {
+        _componentsDatabase.Initialize();
+        _availableComponents = _componentsDatabase.GetAllComponentsNames().Except([nameof(Transform2D)]).ToList();
+    }
+
+    private static void DrawComponentUI(string name, Action drawAction, ImGuiTreeNodeFlags flags = ImGuiTreeNodeFlags.None)
+    {
+        if (ImGui.CollapsingHeader(name, flags))
         {
             drawAction();
         }

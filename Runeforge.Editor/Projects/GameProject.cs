@@ -14,6 +14,9 @@ internal sealed class GameProject
 
     [JsonIgnore] public string ContentProjectName => $"{Name}.Content";
     [JsonIgnore] public string ScriptsProjectName => $"{Name}.Scripts";
+    [JsonIgnore] public string BuildFolder => Path.Combine(ProjectFolder, "Build");
+    [JsonIgnore] public string AssetsFolder => Path.Combine(ProjectFolder, ContentProjectName, "Assets");
+    [JsonIgnore] public string ScenesFolder => Path.Combine(AssetsFolder, "Scenes");
 
     public static GameProject Create(string name, string projectFolder)
     {
@@ -59,6 +62,18 @@ internal sealed class GameProject
         return project;
     }
 
+    public static void Build(GameProject project)
+    {
+        if (!Directory.Exists(project.BuildFolder))
+        {
+            Directory.CreateDirectory(project.BuildFolder);
+        }
+
+        const string dotnetExecutable = "dotnet";
+        RunCLICommand(dotnetExecutable, $"build {project.ScriptsProjectName} -o {project.BuildFolder}", project.ProjectFolder);
+        RunCLICommand(dotnetExecutable, $"run --project {project.ContentProjectName} -- build -s {project.AssetsFolder} -o {project.BuildFolder}", project.ProjectFolder);
+    }
+
     private static void CreateNewProjectSolution(GameProject project)
     {
         const string dotnetExecutable = "dotnet";
@@ -91,6 +106,11 @@ internal sealed class GameProject
         {
             throw new InvalidOperationException($"Failed to start the process for command '{command} {arguments}' in directory '{workDir}'.");
         }
+        
+        process.OutputDataReceived += (s, args) => { Debug.WriteLine(args.Data); };
+        process.ErrorDataReceived += (s, args) => { Debug.WriteLine(args.Data); };
+        process.BeginOutputReadLine();
+        process.BeginErrorReadLine();
 
         process.WaitForExit();
         if (process.ExitCode != 0)

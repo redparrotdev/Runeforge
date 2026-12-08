@@ -2,6 +2,8 @@
 using Microsoft.Xna.Framework;
 using Runeforge.Engine.Core;
 using Runeforge.Engine.Core.Components;
+using System;
+using System.IO;
 
 namespace Runeforge.Editor.Helpers;
 
@@ -21,6 +23,8 @@ internal static class ComponentsUIHelper
 
     private static void DrawSpriteComponentUI(Sprite sprite)
     {
+        ImGui.PushID(sprite.GetHashCode());
+
         var isVisibleRef = sprite.IsVisible;
         if (ImGui.Checkbox("Is visible", ref isVisibleRef))
         {
@@ -28,6 +32,20 @@ internal static class ComponentsUIHelper
         }
 
         ImGui.Text($"Texture: {sprite.TextureRef.Path ?? "N/A"}");
+        if (ImGui.BeginDragDropTarget())
+        {
+            unsafe
+            {
+                var payload = ImGui.AcceptDragDropPayload("ASSET_SPRITE");
+                if (payload.NativePtr != null && DragAndDropPayload.Payload is { } spriteNode)
+                {
+                    var assetPath = Path.ChangeExtension(spriteNode.FullPath, null);
+                    sprite.TextureRef = assetPath;
+                    DragAndDropPayload.Payload = null;
+                }
+                ImGui.EndDragDropTarget();
+            }
+        }
 
         if (ImGui.BeginDragDropTarget())
         {
@@ -40,6 +58,9 @@ internal static class ComponentsUIHelper
         {
             sprite.Origin = new Vector2(originRef.X, originRef.Y);
         }
+
+        ImGui.Text($"Width: {sprite.Width}");
+        ImGui.Text($"Height: {sprite.Height}");
 
         var colorRef = sprite.Color.ToVector4().ToNumerics();
         if (ImGui.ColorPicker4("Color", ref colorRef))
@@ -61,5 +82,7 @@ internal static class ComponentsUIHelper
             var sizeVector = new Vector2(sourceRectSizeRef.X, sourceRectSizeRef.Y);
             sprite.SourceRectangle = new Rectangle(sprite.SourceRectangle.Location, sizeVector.ToPoint());
         }
+
+        ImGui.PopID();
     }
 }

@@ -1,4 +1,5 @@
 ﻿using Runeforge.Engine.Core.Components;
+using Runeforge.Engine.Data;
 using Runeforge.Engine.Helpers;
 using System;
 using System.Collections.Generic;
@@ -95,5 +96,22 @@ public class Entity
         }
 
         return null;
+    }
+
+    public static Entity CreateFromData(EntityData entityData)
+    {
+        var entity = new Entity(entityData.Name)
+        {
+            Id = entityData.Id,
+            IsActive = entityData.IsActive,
+            Transform = new Transform2D
+            {
+                Position = entityData.Position,
+                Rotation = entityData.Rotation,
+                Scale = entityData.Scale
+            }
+        };
+
+        return entity;
     }
 }

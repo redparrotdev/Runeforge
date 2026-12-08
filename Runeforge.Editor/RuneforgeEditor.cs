@@ -2,17 +2,14 @@
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Runeforge.Editor.Projects;
+using Runeforge.Engine.Helpers;
 using System.Text.Json;
 
 namespace Runeforge.Editor;
 
 public class RuneforgeEditor : Game
 {
-    public static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true
-    };
+    public static JsonSerializerOptions SerializerOptions => SceneLoader.SerializerOptions;
 
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;

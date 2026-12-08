@@ -7,6 +7,10 @@ internal sealed class SceneCamera2D
     public Vector2 Position { get; set; } = Vector2.Zero;
     public float Rotation { get; set; } = 0f;
     public float Zoom { get; set; } = 1f;
+    public float ZoomSpeed { get; set; } = 0.1f;
+
+    public float MinZoom { get; set; } = 0.1f;
+    public float MaxZoom { get; set; } = 10f;
 
     public Matrix GetViewMatrix(int viewportWidth, int viewportHeight)
     {
@@ -28,6 +32,29 @@ internal sealed class SceneCamera2D
         var viewMatrix = GetViewMatrix(viewportWidth, viewportHeight);
         var inverseViewMatrix = Matrix.Invert(viewMatrix);
         return Vector2.Transform(screenPosition, inverseViewMatrix);
+    }
+
+    public void SetTo(Vector2 target)
+    {
+        Position = target;
+    }
+
+    public void ZoomIn()
+    {
+        Zoom += ZoomSpeed;
+        if (Zoom > MaxZoom)
+        {
+            Zoom = MaxZoom;
+        }
+    }
+
+    public void ZoomOut()
+    {
+        Zoom -= ZoomSpeed;
+        if (Zoom < MinZoom)
+        {
+            Zoom = MinZoom;
+        }
     }
 
     public void Reset()

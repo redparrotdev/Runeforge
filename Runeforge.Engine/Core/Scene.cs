@@ -1,4 +1,5 @@
-﻿using Runeforge.Engine.Helpers;
+﻿using Runeforge.Engine.Data;
+using Runeforge.Engine.Helpers;
 using System;
 using System.Collections.Generic;
 using System.Linq;
@@ -54,5 +55,12 @@ public sealed class Scene
     public void Clear()
     {
         _entities.Clear();
+    }
+
+    public static Scene CreateFromData(SceneData sceneData)
+    {
+        var scene = new Scene(sceneData.Name);
+
+        return scene;
     }
 }

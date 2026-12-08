@@ -1,4 +1,5 @@
 ﻿using Microsoft.Xna.Framework;
+using Microsoft.Xna.Framework.Content;
 using Microsoft.Xna.Framework.Graphics;
 using Runeforge.Engine.Core.Components;
 
@@ -7,16 +8,15 @@ namespace Runeforge.Engine.Rendering.Renderers;
 public sealed class SpriteRenderer : IRenderer
 {
     private readonly SpriteBatch _spriteBatch;
-    private readonly Texture2D _whitePixel;
+    private readonly ContentManager _contentManager;
 
     public bool IsActive { get; set; } = true;
     public int Order => 100;
 
-    public SpriteRenderer(GraphicsDevice graphicsDevice)
+    public SpriteRenderer(GraphicsDevice graphicsDevice, ContentManager contentManager)
     {
         _spriteBatch = new SpriteBatch(graphicsDevice);
-        _whitePixel = new Texture2D(graphicsDevice, 1, 1);
-        _whitePixel.SetData([Color.White]);
+        _contentManager = contentManager;
     }
 
     public void Draw(in RenderContext context)
@@ -35,6 +35,10 @@ public sealed class SpriteRenderer : IRenderer
             if (!entity.IsActive) continue;
             if (!entity.TryGetComponent<Sprite>(out var sprite)) continue;
             if (!sprite.IsVisible) continue;
+            if (!string.IsNullOrWhiteSpace(sprite.TextureRef.Path))
+            {
+                sprite.TextureRef.Resolve(_contentManager);
+            }
             if (!sprite.TextureRef.IsValid()) continue;
 
             DrawSprite(sprite, entity.Transform);
@@ -60,6 +64,5 @@ public sealed class SpriteRenderer : IRenderer
     public void Dispose()
     {
         _spriteBatch.Dispose();
-        _whitePixel.Dispose();
     }
 }

@@ -9,9 +9,9 @@ public class Sprite : IComponent
     public AssetRef<Texture2D>TextureRef { get; set; }
     [JsonIgnore] public Texture2D Texture => TextureRef.Value;
     public Rectangle SourceRectangle { get; set; }
-    public int Width => SourceRectangle.Width;
-    public int Height => SourceRectangle.Height;
-    public Vector2 Center => SourceRectangle.Size.ToVector2() / 2f;
+    [JsonIgnore] public int Width => SourceRectangle.Width;
+    [JsonIgnore] public int Height => SourceRectangle.Height;
+    [JsonIgnore] public Vector2 Center => SourceRectangle.Size.ToVector2() / 2f;
     public Vector2 Origin { get; set; }
     public Color Color { get; set; } = Color.White;
     public SpriteEffects SpriteEffect { get; set; } = SpriteEffects.None;
