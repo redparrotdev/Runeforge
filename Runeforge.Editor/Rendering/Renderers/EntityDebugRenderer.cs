@@ -12,23 +12,19 @@ namespace Runeforge.Editor.Rendering.Renderers;
 
 internal sealed class EntityDebugRenderer : IRenderer
 {
-    private readonly Dictionary<(int, int), Texture2D> _boundRectsCache = [];
-    private readonly Texture2D _entityPoint;
-
-    private readonly GraphicsDevice _graphicsDevice;
     private readonly SpriteBatch _spriteBatch;
     private readonly SpriteFont _font;
+    private readonly Texture2D _pixel;
 
     public bool IsActive { get; set; } = true;
     public int Order => 900;
 
     public EntityDebugRenderer(GraphicsDevice graphicsDevice, ContentManager content)
     {
-        _graphicsDevice = graphicsDevice;
         _spriteBatch = new SpriteBatch(graphicsDevice);
         _font = content.Load<SpriteFont>("Fonts/DefaultFont");
-        _entityPoint = new Texture2D(_graphicsDevice, 9, 9);
-        _entityPoint.SetData([.. Enumerable.Repeat(Color.White, 9 * 9)]);
+        _pixel = new Texture2D(graphicsDevice, 1, 1);
+        _pixel.SetData([Color.White]);
     }
 
     public void Draw(in RenderContext context)
@@ -41,7 +37,7 @@ internal sealed class EntityDebugRenderer : IRenderer
 
             var color = entity.IsActive ? Color.White : Color.Gray;
 
-            DebugDrawBounds(entity);
+            DebugDrawBounds(entity, 1, Color.White);
 
             _spriteBatch.DrawString(
                 _font
@@ -58,48 +54,76 @@ internal sealed class EntityDebugRenderer : IRenderer
         _spriteBatch.End();
     }
 
-    private void DebugDrawBounds(Entity entity)
+    private void DebugDrawBounds(Entity entity, int thickness, Color color)
     {
-        Texture2D boundsTexture;
+        Rectangle bounds;
         Vector2 origin;
-
         if (!entity.TryGetComponent<Sprite>(out var sprite) || (sprite.Width == 0 || sprite.Height == 0))
         {
-            boundsTexture = _entityPoint;
-            origin = new Vector2(boundsTexture.Width / 2f, boundsTexture.Height / 2f);
+            bounds = new Rectangle(entity.Transform.Position.ToPoint(), new Point(12, 12));
+            origin = new Vector2(6, 6);
         }
         else
         {
-            var width = sprite.Width;
-            var height = sprite.Height;
-
-            boundsTexture = GetBoundsTexture(width, height);
+            bounds = new Rectangle(entity.Transform.Position.ToPoint(), sprite.SourceRectangle.Size);
             origin = sprite.Origin;
         }
 
+        Vector2 pos = new Vector2(bounds.X, bounds.Y);
+        Vector2 size = new Vector2(bounds.Width, bounds.Height);
+        Matrix rot = Matrix.CreateRotationZ(entity.Transform.Rotation);
+
+        Vector2 topLeft = pos + Vector2.Transform(-origin, rot);
+        Vector2 topRight = pos + Vector2.Transform(new Vector2(size.X - origin.X, -origin.Y), rot);
+        Vector2 bottomLeft = pos + Vector2.Transform(new Vector2(-origin.X, size.Y - origin.Y), rot);
+
+        // Top
         _spriteBatch.Draw(
-            boundsTexture
-            , entity.Transform.Position
+            _pixel
+            , topLeft
             , null
-            , Color.White
+            , color
             , entity.Transform.Rotation
-            , origin
-            , entity.Transform.Scale
+            , Vector2.Zero
+            , new Vector2(size.X, thickness)
             , SpriteEffects.None
             , 0f);
-    }
 
-    private Texture2D GetBoundsTexture(int width, int height)
-    {
-        if (_boundRectsCache.TryGetValue((width, height), out var texture))
-        {
-            return texture;
-        }
+        // Bottom
+        _spriteBatch.Draw(
+            _pixel
+            , bottomLeft
+            , null
+            , color
+            , entity.Transform.Rotation
+            , Vector2.Zero
+            , new Vector2(size.X, thickness)
+            , SpriteEffects.None
+            , 0f);
 
-        var boundsTexture = TextureShapesHelper.OutlinedRectangle(_graphicsDevice, width, height, 1, Color.White);
-        _boundRectsCache[(width, height)] = boundsTexture;
+        // Left
+        _spriteBatch.Draw(
+            _pixel
+            , topLeft
+            , null
+            , color
+            , entity.Transform.Rotation
+            , Vector2.Zero
+            , new Vector2(thickness, size.Y)
+            , SpriteEffects.None
+            , 0f);
 
-        return boundsTexture;
+        // Right
+        _spriteBatch.Draw(
+            _pixel
+            , topRight
+            , null
+            , color
+            , entity.Transform.Rotation
+            , Vector2.Zero
+            , new Vector2(thickness, size.Y)
+            , SpriteEffects.None
+            , 0f);
     }
 
     private static Vector2 GetNameOrigin(SpriteFont font, Entity entity)
@@ -117,5 +141,6 @@ internal sealed class EntityDebugRenderer : IRenderer
 
     public void Dispose()
     {
+        _pixel.Dispose();
     }
 }
