@@ -6,7 +6,7 @@ using System.Text.Json.Serialization;
 
 namespace Runeforge.Editor.Projects;
 
-internal sealed class GameProject
+public sealed class GameProject
 {
     public int Version { get; set; } = 1;
     public string Name { get; set; } = string.Empty;

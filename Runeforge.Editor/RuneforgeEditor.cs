@@ -1,8 +1,14 @@
-﻿using Microsoft.Xna.Framework;
+﻿using Microsoft.Extensions.DependencyInjection;
+using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using Runeforge.Editor.Modals;
 using Runeforge.Editor.Projects;
+using Runeforge.Editor.Services;
+using Runeforge.Editor.UIComponents;
 using Runeforge.Engine.Helpers;
+using Runeforge.Engine.Services;
+using System.Linq;
 using System.Text.Json;
 
 namespace Runeforge.Editor;
@@ -11,12 +17,15 @@ public class RuneforgeEditor : Game
 {
     public static JsonSerializerOptions SerializerOptions => SceneLoader.SerializerOptions;
 
+    public EditorState EditorState { get; private set; }
+
     private GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
     private EditorUI _ui;
+    private EventService _eventService;
 
     internal GameProject Project;
-
+    
     public RuneforgeEditor()
     {
         _graphics = new GraphicsDeviceManager(this)
@@ -34,7 +43,35 @@ public class RuneforgeEditor : Game
 
     protected override void Initialize()
     {
-        _ui = new EditorUI(this);
+        var services = new ServiceCollection();
+
+        services.AddSingleton<RuneforgeEditor>(this);
+        services.AddSingleton<GraphicsDeviceManager>(_graphics);
+        services.AddSingleton<GraphicsDevice>(GraphicsDevice);
+        services.AddSingleton<EditorState>();
+        services.AddSingleton<EditorUI>();
+        services.AddSingleton<IEventsService, EventService>();
+        services.AddUIComponents();
+        services.AddModalsFromAssembly();
+
+        // TODO: refactor this one too
+        var modalServiceDescriptor = services.Single(d => d.ServiceType == typeof(UIComponentBase) && d.ImplementationType == typeof(ModalUIComponent));
+        services.Remove(modalServiceDescriptor);
+        services.AddSingleton<ModalUIComponent>();
+        services.AddSingleton<UIComponentBase>(sp => sp.GetRequiredService<ModalUIComponent>());
+        services.AddSingleton<IModalService>(sp => sp.GetRequiredService<ModalUIComponent>());
+
+        // TODO: Refactor this one
+        var componentsDb = new ComponentsDatabase();
+        componentsDb.Initialize();
+        var sceneLoader = new SceneLoader(componentsDb);
+        services.AddSingleton<SceneLoader>(sceneLoader);
+
+        var serviceProvider = services.BuildServiceProvider();
+        
+        EditorState = serviceProvider.GetRequiredService<EditorState>();
+        _eventService = serviceProvider.GetRequiredService<IEventsService>() as EventService;
+        _ui = serviceProvider.GetRequiredService<EditorUI>();
         _ui.Initialize();
 
         base.Initialize();
@@ -47,6 +84,7 @@ public class RuneforgeEditor : Game
 
     protected override void Update(GameTime gameTime)
     {
+        _eventService.ProcessEngineEvents();
         var kbState = Keyboard.GetState();
 
         if (GamePad.GetState(PlayerIndex.One).Buttons.Back == ButtonState.Pressed || kbState.IsKeyDown(Keys.Escape))
