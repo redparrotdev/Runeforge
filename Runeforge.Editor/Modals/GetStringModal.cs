@@ -20,11 +20,13 @@ public sealed class GetStringModal : ModalBase<string>
         ImGui.Text(_label);
         ImGui.SameLine();
         var confirmed = ImGui.InputText("", ref _value, 64, ImGuiInputTextFlags.EnterReturnsTrue);
-        ImGui.SameLine();
         if (ImGui.Button("Ok") || confirmed)
         {
-            Result = _value;
-            _value = string.Empty;
+            Complete(_value);
+        }
+        ImGui.SameLine();
+        if (ImGui.Button("Cancel"))
+        {
             Close();
         }
     }

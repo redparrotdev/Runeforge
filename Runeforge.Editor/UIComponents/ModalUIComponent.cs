@@ -6,35 +6,45 @@ using System;
 
 namespace Runeforge.Editor.UIComponents;
 
-internal interface IModalSession
+internal interface IModalSession : IDisposable
 {
     string Id { get; }
     ImGuiWindowFlags Flags { get; }
     bool IsCompleted { get; }
+    bool IsClosed { get; }
     void Draw();
 }
 
-internal sealed class ModalSession<TModal, TResult> : IModalSession
-    where TModal : ModalBase<TResult>
+internal sealed class ModalSession<TResult> : IModalSession
 {
-    private readonly TModal _modal;
+    private readonly ModalBase<TResult> _modal;
     private readonly Action<TResult> _onCompleted;
 
     public string Id => _modal.Id;
     public ImGuiWindowFlags Flags => _modal.Flags;
     public bool IsCompleted => _modal.IsCompleted;
-    
-    public ModalSession(TModal modal, Action<TResult> onCompleted)
+    public bool IsClosed => _modal.IsClosed;
+
+    public ModalSession(ModalBase<TResult> modal, Action<TResult> onCompleted)
     {
         _modal = modal;
         _onCompleted = onCompleted;
     }
+
     public void Draw()
     {
         _modal.Draw();
         if (_modal.IsCompleted)
         {
             _onCompleted?.Invoke(_modal.Result);
+        }
+    }
+
+    public void Dispose()
+    {
+        if (_modal is IDisposable disposableModal)
+        {
+            disposableModal.Dispose();
         }
     }
 }
@@ -50,12 +60,11 @@ internal sealed class ModalUIComponent : UIComponentBase, IModalService
         OpenModal(modal, onCompleted);
     }
 
-    public void OpenModal<TModal, TResult>(TModal modal, Action<TResult> onCompleted) where TModal : ModalBase<TResult>
+    public void OpenModal<TResult>(ModalBase<TResult> modal, Action<TResult> onCompleted)
     {
         ArgumentNullException.ThrowIfNull(modal);
-        ArgumentNullException.ThrowIfNull(onCompleted);
 
-        _currentSession = new ModalSession<TModal, TResult>(modal, onCompleted);
+        _currentSession = new ModalSession<TResult>(modal, onCompleted);
         _showModal = true;
     }
 
@@ -72,7 +81,7 @@ internal sealed class ModalUIComponent : UIComponentBase, IModalService
             _showModal = false;
         }
 
-        var open = !_currentSession.IsCompleted;
+        var open = !_currentSession.IsClosed;
         var flags = ImGuiWindowFlags.NoTitleBar | _currentSession.Flags;
         if (ImGui.BeginPopupModal(_currentSession.Id, ref open, flags))
         {
@@ -85,6 +94,7 @@ internal sealed class ModalUIComponent : UIComponentBase, IModalService
         if (!open)
         {
             ImGui.CloseCurrentPopup();
+            _currentSession.Dispose();
             _currentSession = null;
         }
     }

@@ -9,9 +9,16 @@ public abstract class ModalBase<T>
     public virtual ImGuiWindowFlags Flags { get; } = ImGuiWindowFlags.AlwaysAutoResize;
 
     public bool IsCompleted { get; protected set; } = false;
+    public bool IsClosed { get; protected set; } = false;
     public T Result { get; protected set; }
 
-    public void Close() => IsCompleted = true;
+    public void Complete(T result)
+    {
+        Result = result;
+        IsCompleted = true;
+        IsClosed = true;
+    }
+    public void Close() => IsClosed = true;
 
     public abstract void Draw();
 }

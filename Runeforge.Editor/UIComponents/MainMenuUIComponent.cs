@@ -22,12 +22,16 @@ internal sealed class MainMenuUIComponent : UIComponentBase
     private readonly IEventsService _eventsService;
     private readonly SceneLoader _sceneLoader;
     private readonly IModalService _modalService;
+    private readonly IProjectService _projectService;
+    private readonly IBuildService _buildService;
 
     public MainMenuUIComponent(
         EditorState editorState
         , SceneLoader sceneLoader
         , IEventsService eventsService
-        , IModalService modalService)
+        , IModalService modalService
+        , IProjectService projectService
+        , IBuildService buildService)
     {
         _editorState = editorState;
         _sceneLoader = sceneLoader;
@@ -36,6 +40,8 @@ internal sealed class MainMenuUIComponent : UIComponentBase
         _eventsService.OnEvent += OnEvent;
 
         _modalService = modalService;
+        _projectService = projectService;
+        _buildService = buildService;
     }
 
     protected override void DrawUI(GameTime gameTime)
@@ -54,7 +60,7 @@ internal sealed class MainMenuUIComponent : UIComponentBase
             ImGui.EndMenu();
         }
 
-        if (ImGui.BeginMenu("Build"))
+        if (_editorState.Project is not null && ImGui.BeginMenu("Build"))
         {
             DrawBuildMenu();
             ImGui.EndMenu();
@@ -67,30 +73,17 @@ internal sealed class MainMenuUIComponent : UIComponentBase
     {
         if (ImGui.MenuItem("New Project", "Ctrl+N"))
         {
-            var folderDialogResult = Dialog.FolderPicker();
-            if (folderDialogResult.IsOk)
-            {
-                var projectFolder = folderDialogResult.Path;
-                var projectName = Path.GetDirectoryName(projectFolder);
-                var newProject = GameProject.Create(projectName, projectFolder);
-                _editorState.SetProject(newProject);
-            }
+            CreateNewProject();
         }
 
         if (ImGui.MenuItem("Open Project", "Ctrl+O"))
         {
-            var openProjectDialogResult = Dialog.FileOpen(PROJECT_FILE_FILTER);
-            if (openProjectDialogResult.IsOk)
-            {
-                var openedProject = GameProject.Open(openProjectDialogResult.Path);
-                _editorState.SetProject(openedProject);
-            }
+            OpenProject();
         }
 
-        if (ImGui.MenuItem("Save Project", "Ctrl+S") && _editorState.Scene is { } scene)
+        if (ImGui.MenuItem("Save Project", "Ctrl+S"))
         {
-            var scenePath = Path.Combine(_editorState.Project.ScenesFolder, $"{scene.Name}.scene");
-            SceneSerializer.SerializeScene(scene, scenePath);
+            SaveProject();
         }
     }
 
@@ -100,7 +93,7 @@ internal sealed class MainMenuUIComponent : UIComponentBase
         {
             var sceneNameModal = new GetStringModal("Scene name:");
 
-            _modalService.OpenModal<GetStringModal, string>(sceneNameModal, sceneName =>
+            _modalService.OpenModal(sceneNameModal, sceneName =>
             {
                 _availableScenes = [.. _availableScenes.Append(sceneName)];
                 var scene = new Scene(sceneName);
@@ -131,18 +124,75 @@ internal sealed class MainMenuUIComponent : UIComponentBase
     {
         if (ImGui.MenuItem("Build all", "Ctrl+B"))
         {
+            var buildAllModal = new BlockingTaskModal<object>("Building project...", _ =>
+            {
+                _buildService.BuildScripts(_editorState.Project);
+                _buildService.BuildAssets(_editorState.Project);
 
+                return null;
+            });
+
+            _modalService.OpenModal(buildAllModal, null);
         }
 
         if (ImGui.MenuItem("Build scripts", "Ctrl+B+S"))
         {
+            var buildScriptsModal = new BlockingTaskModal<object>("Building scripts...", _ =>
+            {
+                _buildService.BuildScripts(_editorState.Project);
+                return null;
+            });
 
+            _modalService.OpenModal(buildScriptsModal, null);
         }
 
         if (ImGui.MenuItem("Build assets", "Ctrl+B+A"))
         {
+            var buildAssetsModal = new BlockingTaskModal<object>("Building assets...", _ =>
+            {
+                _buildService.BuildAssets(_editorState.Project);
+                return null;
+            });
 
+            _modalService.OpenModal(buildAssetsModal, null);
         }
+    }
+
+    private void CreateNewProject()
+    {
+        var folderDialogResult = Dialog.FolderPicker();
+        if (folderDialogResult.IsOk)
+        {
+            var newProjectModal = new BlockingTaskModal<GameProject>("Creating project...", _ =>
+            {
+                var projectFolder = folderDialogResult.Path;
+                var projectName = Path.GetFileName(projectFolder);
+                return _projectService.CreateProject(projectName, projectFolder);
+            });
+
+            _modalService.OpenModal(newProjectModal, newProject =>
+            {
+                _editorState.SetProject(newProject);
+            });
+        }
+    }
+
+    private void OpenProject()
+    {
+        var openProjectDialogResult = Dialog.FileOpen(PROJECT_FILE_FILTER);
+        if (openProjectDialogResult.IsOk)
+        {
+            var openedProject = _projectService.OpenProject(openProjectDialogResult.Path);
+            _editorState.SetProject(openedProject);
+        }
+    }
+
+    private void SaveProject()
+    {
+        if (_editorState.Scene is not { } scene) return;
+
+        var scenePath = Path.Combine(_editorState.Project.ScenesFolder, $"{scene.Name}.scene");
+        SceneSerializer.SerializeScene(scene, scenePath);
     }
 
     private void OnEvent(EditorEvent e)

@@ -10,7 +10,7 @@ public sealed class GameProject
 {
     public int Version { get; set; } = 1;
     public string Name { get; set; } = string.Empty;
-    [JsonIgnore] public string ProjectFolder { get; private set; } = string.Empty;
+    [JsonIgnore] public string ProjectFolder { get; set; } = string.Empty;
 
     [JsonIgnore] public string ContentProjectName => $"{Name}.Content";
     [JsonIgnore] public string ScriptsProjectName => $"{Name}.Scripts";

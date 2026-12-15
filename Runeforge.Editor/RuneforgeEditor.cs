@@ -57,6 +57,8 @@ public class RuneforgeEditor : Game
         services.AddSingleton<EditorState>();
         services.AddSingleton<EditorUI>();
         services.AddSingleton<IEventsService, EventService>();
+        services.AddSingleton<IProjectService, ProjectService>();
+        services.AddSingleton<IBuildService, BuildService>();
         services.AddUIComponents();
 
         // TODO: refactor this one too
