@@ -56,6 +56,7 @@ internal sealed class MainMenuUIComponent : UIComponentBase
 
         if (ImGui.BeginMenu("Build"))
         {
+            DrawBuildMenu();
             ImGui.EndMenu();
         }
 
@@ -97,7 +98,9 @@ internal sealed class MainMenuUIComponent : UIComponentBase
     {
         if (ImGui.MenuItem("New scene"))
         {
-            _modalService.OpenModal<NewSceneModal, string>(sceneName =>
+            var sceneNameModal = new GetStringModal("Scene name:");
+
+            _modalService.OpenModal<GetStringModal, string>(sceneNameModal, sceneName =>
             {
                 _availableScenes = [.. _availableScenes.Append(sceneName)];
                 var scene = new Scene(sceneName);

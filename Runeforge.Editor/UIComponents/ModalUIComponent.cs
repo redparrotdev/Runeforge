@@ -1,5 +1,4 @@
 ﻿using ImGuiNET;
-using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Xna.Framework;
 using Runeforge.Editor.Modals;
 using Runeforge.Editor.Services;
@@ -45,18 +44,17 @@ internal sealed class ModalUIComponent : UIComponentBase, IModalService
     private IModalSession _currentSession;
     private bool _showModal = false;
 
-    private readonly IServiceProvider _serviceProvider;
-
-    public ModalUIComponent(IServiceProvider serviceProvider)
+    public void OpenModal<TModal, TResult>(Action<TResult> onCompleted) where TModal : ModalBase<TResult>, new()
     {
-        _serviceProvider = serviceProvider;
+        var modal = new TModal();
+        OpenModal(modal, onCompleted);
     }
 
-    public void OpenModal<TModal, TResult>(Action<TResult> onCompleted) where TModal : ModalBase<TResult>
+    public void OpenModal<TModal, TResult>(TModal modal, Action<TResult> onCompleted) where TModal : ModalBase<TResult>
     {
+        ArgumentNullException.ThrowIfNull(modal);
         ArgumentNullException.ThrowIfNull(onCompleted);
 
-        var modal = _serviceProvider.GetRequiredService<TModal>();
         _currentSession = new ModalSession<TModal, TResult>(modal, onCompleted);
         _showModal = true;
     }
@@ -75,7 +73,8 @@ internal sealed class ModalUIComponent : UIComponentBase, IModalService
         }
 
         var open = !_currentSession.IsCompleted;
-        if (ImGui.BeginPopupModal(_currentSession.Id, ref open, _currentSession.Flags))
+        var flags = ImGuiWindowFlags.NoTitleBar | _currentSession.Flags;
+        if (ImGui.BeginPopupModal(_currentSession.Id, ref open, flags))
         {
             ImGui.PushID($"#MODAL_{_currentSession.Id}");
             _currentSession.Draw();

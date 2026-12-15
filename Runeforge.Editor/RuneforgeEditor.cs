@@ -58,7 +58,6 @@ public class RuneforgeEditor : Game
         services.AddSingleton<EditorUI>();
         services.AddSingleton<IEventsService, EventService>();
         services.AddUIComponents();
-        services.AddModalsFromAssembly();
 
         // TODO: refactor this one too
         var modalServiceDescriptor = services.Single(d => d.ServiceType == typeof(UIComponentBase) && d.ImplementationType == typeof(ModalUIComponent));
