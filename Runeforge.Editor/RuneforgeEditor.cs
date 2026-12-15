@@ -1,7 +1,9 @@
-﻿using Microsoft.Extensions.DependencyInjection;
+﻿using ImGuiNET;
+using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
+using Runeforge.Editor.ImGuiIntegration;
 using Runeforge.Editor.Modals;
 using Runeforge.Editor.Projects;
 using Runeforge.Editor.Services;
@@ -45,7 +47,11 @@ public class RuneforgeEditor : Game
     {
         var services = new ServiceCollection();
 
+        var imGui = new ImGuiRenderer(this);
+        imGui.RebuildFontAtlas();
+
         services.AddSingleton<RuneforgeEditor>(this);
+        services.AddSingleton<ImGuiRenderer>(imGui);
         services.AddSingleton<GraphicsDeviceManager>(_graphics);
         services.AddSingleton<GraphicsDevice>(GraphicsDevice);
         services.AddSingleton<EditorState>();

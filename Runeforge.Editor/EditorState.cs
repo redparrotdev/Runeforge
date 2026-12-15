@@ -28,5 +28,6 @@ public sealed class EditorState
     {
         Scene = scene;
         _eventService.PushEvent(new SceneChangedEvent(scene));
+        _eventService.PushEvent(new EntitySelectedEvent(null));
     }
 }

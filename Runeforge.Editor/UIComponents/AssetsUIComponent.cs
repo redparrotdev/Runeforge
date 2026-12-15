@@ -1,54 +1,56 @@
 ﻿using ImGuiNET;
 using Microsoft.Xna.Framework;
+using Runeforge.Editor.Events;
 using Runeforge.Editor.Helpers;
 using Runeforge.Editor.Models;
 using Runeforge.Editor.Projects;
+using Runeforge.Editor.Services;
 using System;
+using System.Collections.Generic;
 using System.IO;
 
 namespace Runeforge.Editor.UIComponents;
 
 internal sealed class AssetsUIComponent : UIComponentBase
 {
-    private readonly string TabsId = Guid.CreateVersion7().ToString();
-    private AssetTreeNode _spritesTree;
-    private AssetTreeNode _selectedSpriteNode;
+    private static readonly HashSet<string> _excludeFolders = ["Scenes"];
 
-    public void Refresh(GameProject project)
+    private AssetTreeNode _assetsTree;
+    private AssetTreeNode _selectedAssetNode;
+
+    private readonly EditorState _editorState;
+    private readonly IEventsService _eventsService;
+
+    public AssetsUIComponent(EditorState editorState, IEventsService eventsService)
     {
-        var contentFolder = Path.Combine(project.BuildFolder, "Content");
-        _spritesTree = AssetTreeNode.BuildTree(contentFolder, "Sprites");
+        _editorState = editorState;
+        _eventsService = eventsService;
+        _eventsService.OnEvent += OnEvent;
     }
 
+    private void Refresh()
+    {
+        if (_editorState.Project is not { } project) return;
+
+        var contentFolder = Path.Combine(project.BuildFolder, "Content");
+        _assetsTree = AssetTreeNode.BuildTree(contentFolder, string.Empty);
+    }
+    
     protected override void DrawUI(GameTime gameTime)
     {
         ImGui.Begin("Asset");
-
-        if (ImGui.BeginTabBar(TabsId))
-        {
-            if (ImGui.BeginTabItem("Sprites"))
-            {
-                DrawSpritesTree();
-                ImGui.EndTabItem();
-            }
-
-            if (ImGui.BeginTabItem("Scripts"))
-            {
-                ImGui.EndTabItem();
-            }
-
-            ImGui.EndTabBar();
-        }
-
+        DrawSpritesTree();
         ImGui.End();
     }
 
     private void DrawSpritesTree()
     {
-        if (_spritesTree is null) return;
+        if (_assetsTree is null) return;
 
-        foreach (var child in _spritesTree.Children)
+        foreach (var child in _assetsTree.Children)
         {
+            if (_excludeFolders.Contains(child.Name)) continue;
+
             DrawTreeNode(child);
         }
     }
@@ -73,7 +75,7 @@ internal sealed class AssetsUIComponent : UIComponentBase
         }
         else
         {
-            if (_selectedSpriteNode == node)
+            if (_selectedAssetNode == node)
             {
                 flags |= ImGuiTreeNodeFlags.Selected;
             }
@@ -83,16 +85,24 @@ internal sealed class AssetsUIComponent : UIComponentBase
 
             if (ImGui.IsItemClicked() && !ImGui.IsItemToggledOpen())
             {
-                _selectedSpriteNode = node;
+                _selectedAssetNode = node;
             }
 
             if (ImGui.BeginDragDropSource())
             {
                 DragAndDropPayload.Payload = node;
-                ImGui.SetDragDropPayload("ASSET_SPRITE", IntPtr.Zero, 0);
+                ImGui.SetDragDropPayload(DragAndDropPayload.ASSET_PAYLOAD_TYPE, IntPtr.Zero, 0);
                 ImGui.Text($"{node.Name} ({node.FullPath})");
                 ImGui.EndDragDropSource();
             }
+        }
+    }
+
+    private void OnEvent(EditorEvent e)
+    {
+        if (e is ProjectChangedEvent)
+        {
+            Refresh();
         }
     }
 }
