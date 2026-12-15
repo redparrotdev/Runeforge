@@ -1,28 +1,18 @@
-﻿using Runeforge.Engine.Converters;
-using Runeforge.Engine.Core;
+﻿using Runeforge.Engine.Core;
 using Runeforge.Engine.Data;
-using Runeforge.Engine.Services;
 using System;
 using System.IO;
 using System.Text.Json;
-using System.Text.Json.Serialization;
 
-namespace Runeforge.Engine.Helpers;
+namespace Runeforge.Engine.Services;
 
-public class SceneLoader
+public interface ISceneLoader
 {
-    public static readonly JsonSerializerOptions SerializerOptions = new()
-    {
-        WriteIndented = true,
-        PropertyNameCaseInsensitive = true,
-        Converters =
-        {
-            new Vector2JsonConverter(),
-            new PointJsonConverter(),
-            new JsonStringEnumConverter()
-        }
-    };
+    Scene LoadScene(string sceneFilePath);
+}
 
+internal sealed class SceneLoader : ISceneLoader
+{
     private readonly ComponentsDatabase _componentsDatabase;
 
     public SceneLoader(ComponentsDatabase componentsDatabase)
@@ -38,7 +28,7 @@ public class SceneLoader
         }
 
         var json = File.ReadAllText(sceneFilePath);
-        var sceneData = JsonSerializer.Deserialize<SceneData>(json, SerializerOptions)
+        var sceneData = JsonSerializer.Deserialize<SceneData>(json, EngineConstants.SerializerOptions)
                         ?? throw new InvalidOperationException($"Failed to deserialize the scene file '{sceneFilePath}'.");
 
         var scene = Scene.CreateFromData(sceneData);
@@ -55,7 +45,7 @@ public class SceneLoader
                     throw new InvalidOperationException($"Component type '{componentData.Name}' not found in the components database.");
                 }
 
-                var component = (IComponent)JsonSerializer.Deserialize(componentData.Data, componentType, SerializerOptions)
+                var component = (IComponent)JsonSerializer.Deserialize(componentData.Data, componentType, EngineConstants.SerializerOptions)
                                 ?? throw new InvalidOperationException($"Failed to deserialize component '{componentData.Name}' for entity '{entity.Name}'.");
                 entity.AddComponent(component);
             }

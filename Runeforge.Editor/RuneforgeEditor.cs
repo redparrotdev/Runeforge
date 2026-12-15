@@ -1,14 +1,12 @@
-﻿using ImGuiNET;
-using Microsoft.Extensions.DependencyInjection;
+﻿using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Xna.Framework;
 using Microsoft.Xna.Framework.Graphics;
 using Microsoft.Xna.Framework.Input;
 using Runeforge.Editor.ImGuiIntegration;
-using Runeforge.Editor.Modals;
-using Runeforge.Editor.Projects;
 using Runeforge.Editor.Services;
 using Runeforge.Editor.UIComponents;
-using Runeforge.Engine.Helpers;
+using Runeforge.Engine;
+using Runeforge.Engine.Extensions;
 using Runeforge.Engine.Services;
 using System.Linq;
 using System.Text.Json;
@@ -17,16 +15,14 @@ namespace Runeforge.Editor;
 
 public class RuneforgeEditor : Game
 {
-    public static JsonSerializerOptions SerializerOptions => SceneLoader.SerializerOptions;
+    public static JsonSerializerOptions SerializerOptions => EngineConstants.SerializerOptions;
 
     public EditorState EditorState { get; private set; }
 
-    private GraphicsDeviceManager _graphics;
+    private readonly GraphicsDeviceManager _graphics;
     private SpriteBatch _spriteBatch;
     private EditorUI _ui;
     private EventService _eventService;
-
-    internal GameProject Project;
     
     public RuneforgeEditor()
     {
@@ -61,18 +57,14 @@ public class RuneforgeEditor : Game
         services.AddSingleton<IBuildService, BuildService>();
         services.AddUIComponents();
 
-        // TODO: refactor this one too
+        // TODO: refactor this
         var modalServiceDescriptor = services.Single(d => d.ServiceType == typeof(UIComponentBase) && d.ImplementationType == typeof(ModalUIComponent));
         services.Remove(modalServiceDescriptor);
         services.AddSingleton<ModalUIComponent>();
         services.AddSingleton<UIComponentBase>(sp => sp.GetRequiredService<ModalUIComponent>());
         services.AddSingleton<IModalService>(sp => sp.GetRequiredService<ModalUIComponent>());
 
-        // TODO: Refactor this one
-        var componentsDb = new ComponentsDatabase();
-        componentsDb.Initialize();
-        var sceneLoader = new SceneLoader(componentsDb);
-        services.AddSingleton<SceneLoader>(sceneLoader);
+        services.AddEngineServices();
 
         var serviceProvider = services.BuildServiceProvider();
         
@@ -80,6 +72,9 @@ public class RuneforgeEditor : Game
         _eventService = serviceProvider.GetRequiredService<IEventsService>() as EventService;
         _ui = serviceProvider.GetRequiredService<EditorUI>();
         _ui.Initialize();
+
+        var componentsDatabase = serviceProvider.GetRequiredService<IComponentsDatabase>();
+        componentsDatabase.Reload();
 
         base.Initialize();
     }

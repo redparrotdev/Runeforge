@@ -6,7 +6,7 @@ using Runeforge.Editor.Modals;
 using Runeforge.Editor.Projects;
 using Runeforge.Editor.Services;
 using Runeforge.Engine.Core;
-using Runeforge.Engine.Helpers;
+using Runeforge.Engine.Services;
 using System.IO;
 using System.Linq;
 
@@ -20,14 +20,14 @@ internal sealed class MainMenuUIComponent : UIComponentBase
 
     private readonly EditorState _editorState;
     private readonly IEventsService _eventsService;
-    private readonly SceneLoader _sceneLoader;
+    private readonly ISceneLoader _sceneLoader;
     private readonly IModalService _modalService;
     private readonly IProjectService _projectService;
     private readonly IBuildService _buildService;
 
     public MainMenuUIComponent(
         EditorState editorState
-        , SceneLoader sceneLoader
+        , ISceneLoader sceneLoader
         , IEventsService eventsService
         , IModalService modalService
         , IProjectService projectService
